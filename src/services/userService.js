@@ -15,6 +15,10 @@ const userService = {
         .single();
 
       if (error) {
+        // Handle PGRST116 error (no rows found) gracefully
+        if (error.code === 'PGRST116') {
+          return null; // User not found
+        }
         console.error('Error fetching user by ID:', error);
         throw new Error(`Failed to fetch user: ${error.message}`);
       }
@@ -69,6 +73,10 @@ const userService = {
         .single();
 
       if (error) {
+        // Handle PGRST116 error (no rows found) gracefully
+        if (error.code === 'PGRST116') {
+          throw new Error('User not found or no changes made');
+        }
         console.error('Error updating user profile:', error);
         throw new Error(`Failed to update profile: ${error.message}`);
       }

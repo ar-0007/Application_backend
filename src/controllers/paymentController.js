@@ -1,8 +1,28 @@
 // Initialize Stripe with fallback for development
 let stripe;
+try {
+  stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+} catch (error) {
+  console.warn('Stripe not initialized - using mock payments for development');
+  stripe = {
+    paymentIntents: {
+      create: async (params) => ({
+        id: `pi_mock_${Date.now()}`,
+        client_secret: `pi_mock_${Date.now()}_secret_mock`,
+        status: 'requires_payment_method',
+        ...params
+      }),
+      retrieve: async (id) => ({
+        id,
+        status: 'succeeded',
+        metadata: {}
+      })
+    }
+  };
+}
 
-
-const { getSupabaseClient } = require('../utils/supabaseClient');
+const getSupabaseClient = require('../utils/supabaseClient');
+const supabase = getSupabaseClient();
 const guestBookingService = require('../services/guestBookingService');
 const guestCoursePurchaseService = require('../services/guestCoursePurchaseService');
 

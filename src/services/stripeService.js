@@ -15,17 +15,18 @@ class StripeService {
 
   async createPaymentIntent(params) {
     try {
-      const { amount, currency = 'usd', customerEmail, courseTitle, purchaseId } = params;
+      const { amount, currency = 'usd', customerEmail, courseTitle, purchaseId, metadata = {} } = params;
 
       const paymentIntent = await stripe.paymentIntents.create({
         amount: Math.round(amount * 100), // Convert to cents
         currency: currency.toLowerCase(),
         customer_email: customerEmail,
-        description: `Course Purchase: ${courseTitle}`,
+        description: courseTitle,
         metadata: {
           purchase_id: purchaseId,
           course_title: courseTitle,
-          customer_email: customerEmail
+          customer_email: customerEmail,
+          ...metadata // Spread additional metadata
         },
         automatic_payment_methods: {
           enabled: true,

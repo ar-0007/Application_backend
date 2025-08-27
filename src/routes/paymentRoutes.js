@@ -4,13 +4,15 @@ const {
   createCoursePaymentIntent,
   createMentorshipPaymentIntent,
   createGuestBookingPaymentIntent,
-  createGuestCoursePaymentIntent,
   confirmGuestBookingPayment,
   confirmPayment,
   getPaymentHistory,
   getPaymentStats,
   handleStripeWebhook
 } = require('../controllers/paymentController');
+const {
+  createPaymentIntent: createGuestCoursePaymentIntent
+} = require('../controllers/guestCoursePurchaseController');
 const { authenticateToken, requireRole } = require('../middleware/restAuthMiddleware');
 const { body, validationResult } = require('express-validator');
 
@@ -64,6 +66,14 @@ const validateGuestCoursePayment = [
   body('purchaseId')
     .isUUID()
     .withMessage('Purchase ID must be a valid UUID'),
+  body('membershipSelected')
+    .optional()
+    .isBoolean()
+    .withMessage('Membership selected must be a boolean'),
+  body('membershipType')
+    .optional()
+    .isIn(['3_MONTH', 'ANNUAL'])
+    .withMessage('Membership type must be 3_MONTH or ANNUAL'),
   ...validatePaymentIntent
 ];
 

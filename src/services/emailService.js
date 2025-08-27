@@ -716,6 +716,79 @@ class EmailService {
       throw error;
     }
   }
+
+  /**
+   * Send subscription confirmation email
+   */
+  async sendSubscriptionConfirmation(subscriptionData) {
+    try {
+      if (!this.transporter) {
+        console.log('Email service not configured. Skipping subscription confirmation email.');
+        return;
+      }
+
+      const { customerName, customerEmail, subscriptionType, startDate, endDate, price } = subscriptionData;
+      
+      const subject = `Subscription Confirmed - Welcome to University App!`;
+      
+      const htmlContent = `
+        <html>
+          <head>
+            <style>
+              body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+              .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+              .header { background-color: #4CAF50; color: white; padding: 20px; text-align: center; }
+              .content { padding: 20px; background-color: #f9f9f9; }
+              .details { background-color: white; padding: 15px; margin: 15px 0; border-radius: 5px; }
+              .footer { text-align: center; padding: 20px; color: #666; }
+            </style>
+          </head>
+          <body>
+            <div class="container">
+              <div class="header">
+                <h1>Subscription Confirmed!</h1>
+              </div>
+              <div class="content">
+                <p>Dear ${customerName},</p>
+                <p>Thank you for subscribing to University App! Your ${subscriptionType === 'MONTHLY' ? 'Monthly' : '3-Month'} subscription has been confirmed.</p>
+                
+                <div class="details">
+                  <h3>Subscription Details:</h3>
+                  <p><strong>Subscription Type:</strong> ${subscriptionType === 'MONTHLY' ? 'Monthly' : '3-Month'}</p>
+                  <p><strong>Start Date:</strong> ${new Date(startDate).toLocaleDateString()}</p>
+                  <p><strong>End Date:</strong> ${new Date(endDate).toLocaleDateString()}</p>
+                  <p><strong>Amount Paid:</strong> $${price}</p>
+                </div>
+                
+                <p>You now have access to all courses and features included in your subscription plan.</p>
+                <p>If you have any questions, please don't hesitate to contact our support team.</p>
+                
+                <p>Best regards,<br>The University App Team</p>
+              </div>
+              <div class="footer">
+                <p>© 2024 University App. All rights reserved.</p>
+              </div>
+            </div>
+          </body>
+        </html>
+      `;
+
+      const mailOptions = {
+        from: process.env.EMAIL_FROM || 'noreply@university.com',
+        to: customerEmail,
+        subject: subject,
+        html: htmlContent
+      };
+
+      const result = await this.transporter.sendMail(mailOptions);
+      console.log('Subscription confirmation email sent:', result.messageId);
+      return result;
+      
+    } catch (error) {
+      console.error('Error sending subscription confirmation email:', error);
+      throw error;
+    }
+  }
 }
 
-module.exports = new EmailService(); 
+module.exports = new EmailService();

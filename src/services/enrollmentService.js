@@ -19,7 +19,7 @@ const enrollmentService = {
           {
             user_id: userId,
             course_id: courseId,
-            status: 'pending', // Default status on creation
+            status: 'PENDING', // Use uppercase for database storage
           },
         ])
         .select()
@@ -29,6 +29,12 @@ const enrollmentService = {
         console.error('Error creating enrollment:', error);
         throw new Error(`Failed to create enrollment: ${error.message}`);
       }
+      
+      // Convert status to lowercase for frontend compatibility
+      if (data) {
+        data.status = data.status.toLowerCase();
+      }
+      
       return data;
     } catch (error) {
       console.error('Error in createEnrollment service:', error);
@@ -52,11 +58,12 @@ const enrollmentService = {
         .select(`
           *,
           users ( user_id, email, first_name, last_name ),
-          courses ( course_id, title )
+          courses ( course_id, title, price, level )
         `);
   
       if (status) {
-        query = query.eq('status', status);
+        // Convert status to uppercase for database query
+        query = query.eq('status', status.toUpperCase());
       }
   
       // Change from 'enrolled_at' to 'requested_at' or 'created_at'
@@ -66,7 +73,16 @@ const enrollmentService = {
         console.error('Error fetching all enrollments:', error);
         throw new Error(`Failed to fetch enrollments: ${error.message}`);
       }
-      return data;
+      
+      // Transform the data to match frontend interface expectations
+      const transformedData = data.map(enrollment => ({
+        ...enrollment,
+        status: enrollment.status.toLowerCase(), // Convert status to lowercase for frontend compatibility
+        user: enrollment.users || null,
+        course: enrollment.courses || null
+      }));
+      
+      return transformedData;
     } catch (error) {
       console.error('Error in getAllEnrollments service:', error);
       throw error;
@@ -96,6 +112,12 @@ const enrollmentService = {
         console.error('Error fetching enrollment by ID:', error);
         throw new Error(`Failed to fetch enrollment: ${error.message}`);
       }
+      
+      // Convert status to lowercase for frontend compatibility
+      if (data) {
+        data.status = data.status.toLowerCase();
+      }
+      
       return data; // Will be null if not found
     } catch (error) {
       console.error('Error in getEnrollmentById service:', error);
@@ -114,7 +136,9 @@ const enrollmentService = {
    */
   updateEnrollmentStatus: async (supabase, enrollmentId, newStatus) => {
     try {
-      const updateData = { status: newStatus };
+      // Convert status to uppercase for database storage
+      const dbStatus = newStatus.toUpperCase();
+      const updateData = { status: dbStatus };
       if (newStatus === 'approved') {
         updateData.approved_at = new Date().toISOString();
       } else {
@@ -151,6 +175,11 @@ const enrollmentService = {
           console.error('Error unlocking chapters after enrollment approval:', chapterError);
           // Don't throw error here as enrollment update was successful
         }
+      }
+
+      // Convert status back to lowercase for frontend compatibility
+      if (data) {
+        data.status = data.status.toLowerCase();
       }
 
       return data;
@@ -198,7 +227,7 @@ const enrollmentService = {
           )
         `)
         .eq('user_id', userId)
-        .eq('status', 'approved');
+        .eq('status', 'APPROVED'); // Use uppercase for database query
   
       if (error) {
         console.error('Error fetching approved courses for user:', error);

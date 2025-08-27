@@ -110,7 +110,15 @@ const authService = {
         .eq('email', email)
         .single();
 
-      if (fetchError || !user) {
+      if (fetchError) {
+        // Handle PGRST116 error (no rows found) gracefully
+        if (fetchError.code === 'PGRST116') {
+          throw new Error('Invalid credentials or user not found.');
+        }
+        throw new Error(`Login failed: ${fetchError.message}`);
+      }
+
+      if (!user) {
         throw new Error('Invalid credentials or user not found.');
       }
 

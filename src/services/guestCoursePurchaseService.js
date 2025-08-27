@@ -132,6 +132,11 @@ class GuestCoursePurchaseService {
         .single();
 
       if (error) {
+        // Handle PGRST116 error (no rows found) gracefully
+        if (error.code === 'PGRST116') {
+          console.log(`Guest course purchase not found: ${purchaseId}`);
+          return null;
+        }
         console.error('Error fetching guest course purchase:', error);
         throw error;
       }
@@ -139,6 +144,10 @@ class GuestCoursePurchaseService {
       return data;
     } catch (error) {
       console.error('Error in getGuestCoursePurchaseById:', error);
+      // Handle PGRST116 error (no rows found) gracefully
+      if (error.code === 'PGRST116') {
+        return null;
+      }
       throw error;
     }
   }
@@ -171,6 +180,11 @@ class GuestCoursePurchaseService {
         .single();
 
       if (error) {
+        // Handle PGRST116 error (no rows found) gracefully
+        if (error.code === 'PGRST116') {
+          console.log(`Guest course purchase not found for access code: ${accessCode}`);
+          return null;
+        }
         console.error('Error fetching guest course purchase by access code:', error);
         throw error;
       }
@@ -178,6 +192,10 @@ class GuestCoursePurchaseService {
       return data;
     } catch (error) {
       console.error('Error in getGuestCoursePurchaseByAccessCode:', error);
+      // Handle PGRST116 error (no rows found) gracefully
+      if (error.code === 'PGRST116') {
+        return null;
+      }
       throw error;
     }
   }
@@ -277,8 +295,18 @@ class GuestCoursePurchaseService {
         .single();
 
       if (error) {
+        // Handle PGRST116 error (no rows found) gracefully
+        if (error.code === 'PGRST116') {
+          console.log(`Guest course purchase not found for update: ${purchaseId}`);
+          return null;
+        }
         console.error('Error updating payment status:', error);
         throw error;
+      }
+
+      if (!data) {
+        console.log(`No data returned for purchase update: ${purchaseId}`);
+        return null;
       }
 
       // If payment is completed, unlock all chapters for the user and series courses
@@ -380,6 +408,12 @@ class GuestCoursePurchaseService {
 
       // Create guest course purchases for all other courses in the series
       const unlockPromises = seriesCourses.map(async (course) => {
+        // Validate course data
+        if (!course || !course.course_id || !course.title) {
+          console.error('❌ SERIES UNLOCK: Invalid course data', course);
+          return null;
+        }
+
         console.log(`🔍 SERIES UNLOCK: Checking if customer already owns: ${course.title}`);
         
         // Check if user already has access to this course
@@ -583,6 +617,150 @@ class GuestCoursePurchaseService {
       result += chars.charAt(Math.floor(Math.random() * chars.length));
     }
     return result;
+  }
+
+  /**
+   * Check if user has active 3-month subscription and grant access to all courses
+   */
+  async checkAndGrantSubscriptionAccess(supabase, customerEmail) {
+    try {
+      console.log(`🔍 SUBSCRIPTION CHECK: Checking 3-month subscription for ${customerEmail}`);
+      
+      // First, check if user exists and has active subscription
+      const { data: user, error: userError } = await supabase
+        .from('users')
+        .select('user_id')
+        .eq('email', customerEmail)
+        .single();
+
+      if (userError || !user) {
+        console.log(`⚠️ SUBSCRIPTION CHECK: No user account found for ${customerEmail}`);
+        return { hasSubscription: false, unlockedCourses: 0 };
+      }
+
+      // Check for active 3-month subscription
+      const { data: subscription, error: subError } = await supabase
+        .from('subscriptions')
+        .select('*')
+        .eq('user_id', user.user_id)
+        .eq('subscription_type', '3_MONTH')
+        .eq('status', 'ACTIVE')
+        .gte('end_date', new Date().toISOString())
+        .single();
+
+      if (subError || !subscription) {
+        console.log(`⚠️ SUBSCRIPTION CHECK: No active 3-month subscription found for ${customerEmail}`);
+        return { hasSubscription: false, unlockedCourses: 0 };
+      }
+
+      console.log(`✅ SUBSCRIPTION CHECK: Active 3-month subscription found for ${customerEmail}`);
+      
+      // Get all published courses
+      const { data: allCourses, error: coursesError } = await supabase
+        .from('courses')
+        .select('course_id, title, price')
+        .eq('is_published', true);
+
+      if (coursesError || !allCourses) {
+        console.error('❌ SUBSCRIPTION CHECK: Error fetching courses:', coursesError);
+        return { hasSubscription: true, unlockedCourses: 0 };
+      }
+
+      console.log(`📚 SUBSCRIPTION CHECK: Found ${allCourses.length} published courses to unlock`);
+      
+      // Get customer details for purchase records
+      const { data: existingPurchase } = await supabase
+        .from('guest_course_purchases')
+        .select('customer_name, customer_phone')
+        .eq('customer_email', customerEmail)
+        .eq('payment_status', 'PAID')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .single();
+
+      const customerName = existingPurchase?.customer_name || 'Subscription Member';
+      const customerPhone = existingPurchase?.customer_phone || '';
+      
+      let unlockedCount = 0;
+      
+      // Create free access records for all courses
+      for (const course of allCourses) {
+        try {
+          // Validate course data
+          if (!course || !course.course_id || !course.title) {
+            console.error('❌ SUBSCRIPTION ACCESS: Invalid course data', course);
+            continue;
+          }
+
+          // Check if user already has access to this course
+          const { data: existingAccess } = await supabase
+            .from('guest_course_purchases')
+            .select('purchase_id')
+            .eq('customer_email', customerEmail)
+            .eq('course_id', course.course_id)
+            .eq('payment_status', 'PAID')
+            .single();
+
+          if (existingAccess) {
+            console.log(`⏭️ SUBSCRIPTION ACCESS: ${customerEmail} already has access to "${course.title}"`);
+            continue;
+          }
+
+          // Create free purchase record for subscription access
+          const accessCode = this.generateAccessCode();
+          const { error: insertError } = await supabase
+            .from('guest_course_purchases')
+            .insert({
+              course_id: course.course_id,
+              customer_name: customerName,
+              customer_email: customerEmail,
+              customer_phone: customerPhone,
+              course_price: 0, // Free access via subscription
+              access_code: accessCode,
+              payment_status: 'PAID',
+              payment_method: '3_MONTH_SUBSCRIPTION',
+              transaction_id: `sub_access_${Date.now()}_${course.course_id}`
+            });
+
+          if (insertError) {
+            console.error(`❌ SUBSCRIPTION ACCESS: Error unlocking "${course.title}" for ${customerEmail}:`, insertError);
+            continue;
+          }
+
+          console.log(`🎉 SUBSCRIPTION ACCESS: Unlocked "${course.title}" for ${customerEmail}`);
+          unlockedCount++;
+
+          // Unlock chapters for this course
+          try {
+            const userChapterAccessService = require('./userChapterAccessService');
+            await userChapterAccessService.unlockAllChaptersForCourse(
+              supabase,
+              user.user_id,
+              course.course_id
+            );
+            console.log(`✅ SUBSCRIPTION ACCESS: Chapters unlocked for "${course.title}"`);
+          } catch (chapterError) {
+            console.log(`⚠️ SUBSCRIPTION ACCESS: Could not unlock chapters for "${course.title}"`);
+          }
+
+        } catch (courseError) {
+          console.error(`Error processing course ${course.title}:`, courseError);
+          continue;
+        }
+      }
+
+      console.log(`🏁 SUBSCRIPTION ACCESS COMPLETED: ${unlockedCount} courses unlocked for ${customerEmail}`);
+      
+      return {
+        hasSubscription: true,
+        unlockedCourses: unlockedCount,
+        subscriptionEndDate: subscription.end_date
+      };
+      
+    } catch (error) {
+      console.error('Error in checkAndGrantSubscriptionAccess:', error);
+      return { hasSubscription: false, unlockedCourses: 0, error: error.message };
+    }
   }
 
   /**

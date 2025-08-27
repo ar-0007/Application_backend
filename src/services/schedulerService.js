@@ -20,7 +20,16 @@ const schedulerService = {
         .lte('scheduled_at', now);
 
       if (error) {
-        console.error('Error fetching scheduled podcasts:', error);
+        // Check if it's a network connectivity issue
+        if (error.message && error.message.includes('fetch failed')) {
+          console.warn('⚠️  Database connection unavailable - skipping scheduled podcast check');
+          return;
+        }
+        console.error('Error fetching scheduled podcasts:', {
+          message: error.message,
+          code: error.code,
+          details: error.details
+        });
         return;
       }
 
@@ -45,7 +54,16 @@ const schedulerService = {
         }
       }
     } catch (error) {
-      console.error('Error in publishScheduledPodcasts:', error);
+      // Handle network and other unexpected errors gracefully
+      if (error.message && error.message.includes('fetch failed')) {
+        console.warn('⚠️  Network connectivity issue - scheduled podcast service temporarily unavailable');
+      } else {
+        console.error('Error in publishScheduledPodcasts:', {
+          message: error.message,
+          stack: error.stack,
+          name: error.name
+        });
+      }
     }
   },
 
@@ -53,15 +71,19 @@ const schedulerService = {
    * Starts the scheduler to check for scheduled podcasts every minute
    */
   startScheduler: () => {
+    console.log('📅 Starting scheduled podcast service...');
     
     // Check every minute for scheduled podcasts
     setInterval(async () => {
       await schedulerService.publishScheduledPodcasts();
     }, 60000); // 60 seconds
 
-    // Also check immediately on startup
-    schedulerService.publishScheduledPodcasts();
+    // Also check immediately on startup with a delay to allow server to fully initialize
+    setTimeout(async () => {
+      console.log('🔍 Performing initial scheduled podcast check...');
+      await schedulerService.publishScheduledPodcasts();
+    }, 5000); // 5 second delay
   }
 };
 
-module.exports = schedulerService; 
+module.exports = schedulerService;

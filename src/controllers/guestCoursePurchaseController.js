@@ -117,7 +117,7 @@ const createGuestCoursePurchase = async (req, res) => {
 };
 
 /**
- * Create payment intent for guest course purchase
+ * Create payment intent for guest course purchase (with optional membership)
  */
 const createPaymentIntent = async (req, res) => {
   try {
@@ -134,7 +134,7 @@ const createPaymentIntent = async (req, res) => {
     }
 
     const supabase = getSupabaseClient();
-    const { purchaseId } = req.body;
+    const { purchaseId, membershipSelected = false, membershipType = '3_MONTH' } = req.body;
 
     // Get purchase details
     const purchase = await guestCoursePurchaseService.getGuestCoursePurchaseById(supabase, purchaseId);
@@ -160,13 +160,92 @@ const createPaymentIntent = async (req, res) => {
       });
     }
 
+    // Validate purchase data before processing
+    if (!purchase.customer_email || !purchase.course_id) {
+      return res.status(400).json({
+        success: false,
+        error: {
+          code: 'INVALID_PURCHASE_DATA',
+          message: 'Purchase record is missing required information'
+        }
+      });
+    }
+
+    // Check if user has active 3-month subscription (grants access to all courses)
+    const subscriptionCheck = await guestCoursePurchaseService.checkAndGrantSubscriptionAccess(
+      supabase, 
+      purchase.customer_email
+    );
+
+    if (subscriptionCheck.hasSubscription) {
+      // User has active subscription - grant free access to this course
+      const { error: updateError } = await supabase
+        .from('guest_course_purchases')
+        .update({
+          payment_status: 'PAID',
+          payment_method: '3_MONTH_SUBSCRIPTION',
+          course_price: 0,
+          transaction_id: `sub_access_${Date.now()}_${purchase.course_id}`
+        })
+        .eq('purchase_id', purchaseId);
+
+      if (updateError) {
+        return res.status(500).json({
+          success: false,
+          error: {
+            code: 'SUBSCRIPTION_ACCESS_ERROR',
+            message: 'Failed to grant subscription access'
+          }
+        });
+      }
+
+      return res.json({
+        success: true,
+        message: 'Course access granted via active 3-month subscription',
+        data: {
+          purchase_id: purchaseId,
+          access_method: 'subscription',
+          subscription_end_date: subscriptionCheck.subscriptionEndDate,
+          unlocked_courses: subscriptionCheck.unlockedCourses
+        }
+      });
+    }
+
+    // Calculate total amount including membership if selected
+    let totalAmount = purchase.course_price;
+    let membershipPrice = 0;
+    let description = `Course Purchase: ${purchase.course_title}`;
+    
+    if (membershipSelected) {
+      // Membership replaces individual course purchase
+      if (membershipType === '3_MONTH') {
+        membershipPrice = 1200;
+        description = `3-Month All-Access Pass (includes ${purchase.course_title} + all other courses)`;
+      } else if (membershipType === 'MONTHLY') {
+        membershipPrice = 49.99;
+        description = `Monthly All-Access Pass (includes ${purchase.course_title} + all other courses)`;
+      } else {
+        membershipPrice = 1200; // Default to 3-month pricing
+        description = `3-Month All-Access Pass (includes ${purchase.course_title} + all other courses)`;
+      }
+      totalAmount = membershipPrice; // Only charge membership price, not course + membership
+    }
+
     // Create Stripe payment intent
     const paymentIntentResult = await stripeService.createPaymentIntent({
-      amount: purchase.course_price,
+      amount: totalAmount,
       currency: 'usd',
       customerEmail: purchase.customer_email,
-      courseTitle: purchase.course_title,
-      purchaseId: purchase.purchase_id
+      courseTitle: description,
+      purchaseId: purchase.purchase_id,
+      metadata: {
+        purchase_id: purchase.purchase_id,
+        course_price: purchase.course_price,
+        membership_selected: membershipSelected,
+        membership_type: membershipSelected ? membershipType : null,
+        membership_price: membershipSelected ? membershipPrice : 0,
+        total_amount: totalAmount
+      }
     });
 
     if (!paymentIntentResult.success) {
@@ -193,7 +272,11 @@ const createPaymentIntent = async (req, res) => {
         payment_intent_id: paymentIntentResult.data.payment_intent_id,
         amount: paymentIntentResult.data.amount,
         currency: paymentIntentResult.data.currency,
-        purchase_id: purchaseId
+        purchase_id: purchaseId,
+        course_price: purchase.course_price,
+        membership_selected: membershipSelected,
+        membership_price: membershipSelected ? membershipPrice : 0,
+        total_amount: totalAmount
       },
       message: 'Payment intent created successfully'
     });
@@ -236,6 +319,10 @@ const getGuestCoursePurchaseById = async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching guest course purchase:', error);
+    // Don't log PGRST116 errors as they are handled gracefully
+    if (error.code !== 'PGRST116') {
+      console.error('Unexpected error in getGuestCoursePurchaseById:', error);
+    }
     res.status(500).json({
       success: false,
       error: {
@@ -263,9 +350,35 @@ const updatePaymentStatus = async (req, res) => {
       transactionId
     );
 
+    if (!purchase) {
+      return res.status(404).json({
+        success: false,
+        error: {
+          code: 'PURCHASE_NOT_FOUND',
+          message: 'Guest course purchase not found'
+        }
+      });
+    }
+
     // Send confirmation email if payment is successful
     if (paymentStatus === 'PAID') {
       try {
+        // Validate purchase data before processing
+        if (!purchase.course_id || !purchase.customer_email || !purchase.customer_name) {
+          console.error('❌ PAYMENT PROCESSING: Missing required purchase data', {
+            course_id: purchase.course_id,
+            customer_email: purchase.customer_email,
+            customer_name: purchase.customer_name
+          });
+          return res.status(400).json({
+            success: false,
+            error: {
+              code: 'INVALID_PURCHASE_DATA',
+              message: 'Purchase record is missing required information'
+            }
+          });
+        }
+
         // Unlock all courses in the same series
         console.log(`💳 PAYMENT CONFIRMED: Triggering series unlock for course ${purchase.course_id}, customer ${purchase.customer_email}`);
         try {

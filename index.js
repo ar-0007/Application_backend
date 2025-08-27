@@ -27,6 +27,7 @@ const mentorshipRoutes = require('./src/routes/mentorshipRoutes');
 const publicMentorshipRoutes = require('./src/routes/publicMentorshipRoutes');
 const guestBookingRoutes = require('./src/routes/guestBookingRoutes');
 const guestCoursePurchaseRoutes = require('./src/routes/guestCoursePurchaseRoutes');
+const guestSubscriptionRoutes = require('./src/routes/guestSubscriptionRoutes');
 const stripeWebhookRoutes = require('./src/routes/stripeWebhookRoutes');
 const assignmentRoutes = require('./src/routes/assignmentRoutes');
 const submissionRoutes = require('./src/routes/submissionRoutes');
@@ -35,6 +36,7 @@ const podcastRoutes = require('./src/routes/podcastRoutes');
 const instructorRoutes = require('./src/routes/instructorRoutes');
 const dashboardRoutes = require('./src/routes/dashboardRoutes');
 const adminSeriesUnlockRoutes = require('./src/routes/admin/seriesUnlock');
+const subscriptionRoutes = require('./src/routes/subscriptionRoutes');
 
 // Import scheduler
 const schedulerService = require('./src/services/schedulerService');
@@ -132,6 +134,7 @@ app.use('/api/mentorship', mentorshipRoutes);
 app.use('/api/public/mentorship', publicMentorshipRoutes);
 app.use('/api/guest-bookings', guestBookingRoutes);
 app.use('/api/guest-course-purchases', guestCoursePurchaseRoutes);
+app.use('/api/guest-subscriptions', guestSubscriptionRoutes);
 app.use('/api/assignments', assignmentRoutes);
 app.use('/api/submissions', submissionRoutes);
 app.use('/api/quizzes', quizRoutes);
@@ -139,6 +142,7 @@ app.use('/api/podcasts', podcastRoutes);
 app.use('/api/instructors', instructorRoutes);
 app.use('/api/dashboard', dashboardRoutes);
 app.use('/api/admin/series-unlock', adminSeriesUnlockRoutes);
+app.use('/api/subscriptions', subscriptionRoutes);
 
 // 404 handler for undefined routes
 app.use('*', (req, res) => {
