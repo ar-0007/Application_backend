@@ -143,19 +143,30 @@ const userController = {
   updateUser: async (req, res, next) => {
     try {
       const { id } = req.params;
-      const updateData = req.body;
+      const { firstName, lastName, email, role, ...otherData } = req.body;
+
+      // Map frontend field names to database field names
+      const updateData = {
+        ...otherData,
+        updated_at: new Date().toISOString()
+      };
+
+      // Map camelCase to snake_case for database fields
+      if (firstName !== undefined) updateData.first_name = firstName;
+      if (lastName !== undefined) updateData.last_name = lastName;
+      if (email !== undefined) updateData.email = email;
+      if (role !== undefined) updateData.role = role;
 
       // Remove sensitive fields that shouldn't be updated via this endpoint
       delete updateData.password_hash;
       delete updateData.salt;
       delete updateData.user_id;
+      delete updateData.firstName;
+      delete updateData.lastName;
 
       const { data: updatedUser, error } = await req.supabase
         .from('users')
-        .update({
-          ...updateData,
-          updated_at: new Date().toISOString()
-        })
+        .update(updateData)
         .eq('user_id', id)
         .select()
         .single();

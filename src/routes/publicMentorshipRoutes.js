@@ -4,11 +4,79 @@ const { body } = require('express-validator');
 const { validate } = require('../middleware/validation');
 const {
   getAvailableSlots,
+  getAllAvailableSlots,
   createBooking,
+  createMentorshipRequest,
   getBookingById,
   updatePaymentStatus,
   getUpcomingMentorshipSessions
 } = require('../controllers/publicMentorshipController');
+
+/**
+ * @swagger
+ * /api/public/mentorship/slots:
+ *   get:
+ *     summary: Get all available mentorship slots
+ *     tags: [Public Mentorship]
+ *     responses:
+ *       200:
+ *         description: All available slots retrieved successfully
+ *       500:
+ *         description: Internal server error
+ */
+router.get('/slots', getAllAvailableSlots);
+
+/**
+ * @swagger
+ * /api/public/mentorship/requests:
+ *   post:
+ *     summary: Create a mentorship request (no authentication required)
+ *     tags: [Public Mentorship]
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - customerName
+ *               - customerEmail
+ *               - message
+ *             properties:
+ *               customerName:
+ *                 type: string
+ *                 description: Customer's full name
+ *               customerEmail:
+ *                 type: string
+ *                 format: email
+ *                 description: Customer's email address
+ *               customerPhone:
+ *                 type: string
+ *                 description: Customer's phone number
+ *               message:
+ *                 type: string
+ *                 description: Message or requirements for mentorship
+ *               preferredTopics:
+ *                 type: array
+ *                 items:
+ *                   type: string
+ *                 description: Preferred topics for mentorship
+ *     responses:
+ *       201:
+ *         description: Mentorship request created successfully
+ *       400:
+ *         description: Validation error
+ *       500:
+ *         description: Internal server error
+ */
+router.post('/requests', [
+  body('customerName').notEmpty().withMessage('Customer name is required'),
+  body('customerEmail').isEmail().withMessage('Valid email is required'),
+  body('message').notEmpty().withMessage('Message is required'),
+  body('customerPhone').optional(),
+  body('preferredTopics').optional().isArray(),
+  validate
+], createMentorshipRequest);
 
 /**
  * @swagger

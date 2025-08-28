@@ -1,6 +1,6 @@
 const courseService = require('../services/courseService');
 const getSupabaseClient = require('../utils/supabaseClient');
-const { uploadImage, uploadVideo } = require('../utils/cloudinaryUploader');
+const { uploadImage, uploadVideo, uploadDocument } = require('../utils/cloudinaryUploader');
 
 const courseController = {
   // GET /api/courses
@@ -101,6 +101,43 @@ const courseController = {
         }
       }
 
+      // Handle document uploads
+      let courseDocuments = [];
+      if (req.files && req.files.documents) {
+        try {
+          const documentFiles = Array.isArray(req.files.documents) ? req.files.documents : [req.files.documents];
+          
+          for (let i = 0; i < documentFiles.length; i++) {
+            const docFile = documentFiles[i];
+            console.log('Uploading document:', docFile.originalname, docFile.size);
+            
+            const documentResult = await uploadDocument(docFile.buffer, {
+              folder: 'detailers-university/courses/documents',
+              public_id: `course_doc_${Date.now()}_${i}`,
+              resource_type: 'raw'
+            });
+            
+            courseDocuments.push({
+              url: documentResult.url,
+              filename: docFile.originalname,
+              description: req.body[`document_description_${i}`] || '',
+              uploaded_at: new Date().toISOString()
+            });
+            
+            console.log('Document uploaded successfully:', documentResult.url);
+          }
+        } catch (uploadError) {
+          console.error('Document upload error:', uploadError);
+          return res.status(400).json({
+            success: false,
+            error: {
+              code: 'UPLOAD_ERROR',
+              message: 'Failed to upload course documents'
+            }
+          });
+        }
+      }
+
       const courseInput = {
         title,
         description,
@@ -113,7 +150,8 @@ const courseController = {
         level: level || 'BEGINNER',
         isPublished: is_published === 'true' || is_published === true,
         videoSeries: video_series,
-        videoPart: video_part ? parseInt(video_part) : 1
+        videoPart: video_part ? parseInt(video_part) : 1,
+        courseDocuments: courseDocuments
       };
 
       console.log('Course input prepared:', courseInput);
@@ -356,7 +394,10 @@ const courseController = {
       // Convert string values to appropriate types
       if (updates.price) updates.price = parseFloat(updates.price);
       if (updates.duration_hours) updates.duration_hours = parseInt(updates.duration_hours);
-      if (updates.is_published) updates.isPublished = updates.is_published === 'true' || updates.is_published === true;
+      if (updates.is_published !== undefined) {
+        updates.isPublished = updates.is_published === 'true' || updates.is_published === true;
+        delete updates.is_published; // Remove the original field to avoid confusion
+      }
       
       const supabase = getSupabaseClient();
       const course = await courseService.updateCourse(supabase, id, updates);
@@ -401,6 +442,90 @@ const courseController = {
         message: `Courses for series '${seriesName}' retrieved successfully`
       });
     } catch (error) {
+      next(error);
+    }
+  },  // Added missing comma here
+  
+  // GET /api/courses/stats
+  getCourseStats: async (req, res, next) => {
+    try {
+      const supabase = getSupabaseClient();
+  
+      // Get total courses count
+      const { count: totalCourses, error: coursesError } = await supabase
+        .from('courses')
+        .select('*', { count: 'exact', head: true });
+  
+      if (coursesError) {
+        console.error('Error fetching courses count:', coursesError);
+      }
+  
+      // Get published courses count
+      const { count: publishedCourses, error: publishedError } = await supabase
+        .from('courses')
+        .select('*', { count: 'exact', head: true })
+        .eq('is_published', true);
+  
+      if (publishedError) {
+        console.error('Error fetching published courses count:', publishedError);
+      }
+  
+      // Get total students from regular enrollments (approved only)
+      const { count: regularStudents, error: enrollmentsError } = await supabase
+        .from('enrollments')
+        .select('*', { count: 'exact', head: true })
+        .eq('status', 'APPROVED');
+  
+      if (enrollmentsError) {
+        console.error('Error fetching enrollments count:', enrollmentsError);
+      }
+  
+      // Get total students from guest course purchases (paid only)
+      const { count: guestStudents, error: guestError } = await supabase
+        .from('guest_course_purchases')
+        .select('*', { count: 'exact', head: true })
+        .eq('payment_status', 'PAID');
+  
+      if (guestError) {
+        console.error('Error fetching guest purchases count:', guestError);
+      }
+  
+      // Get revenue from guest course purchases
+      const { data: guestPurchases, error: guestRevenueError } = await supabase
+        .from('guest_course_purchases')
+        .select('course_price')
+        .eq('payment_status', 'PAID');
+  
+      let totalRevenue = 0;
+      if (!guestRevenueError && guestPurchases) {
+        totalRevenue = guestPurchases.reduce((sum, purchase) => sum + (purchase.course_price || 0), 0);
+      }
+  
+      // Add revenue from regular course enrollments via payments table
+      const { data: coursePayments, error: coursePaymentsError } = await supabase
+        .from('payments')
+        .select('amount')
+        .not('course_id', 'is', null)
+        .eq('status', 'completed');
+  
+      if (!coursePaymentsError && coursePayments) {
+        totalRevenue += coursePayments.reduce((sum, payment) => sum + (payment.amount || 0), 0);
+      }
+  
+      const stats = {
+        total: totalCourses || 0,
+        published: publishedCourses || 0,
+        totalStudents: (regularStudents || 0) + (guestStudents || 0),
+        revenue: totalRevenue
+      };
+  
+      res.status(200).json({
+        success: true,
+        data: stats,
+        message: 'Course statistics retrieved successfully'
+      });
+    } catch (error) {
+      console.error('Course stats error:', error);
       next(error);
     }
   }

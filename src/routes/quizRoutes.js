@@ -89,18 +89,30 @@ router.post('/',
   requireRole(['ADMIN']),
   [
     body('title').notEmpty().withMessage('Quiz title is required'),
-    body('chapter_id').isUUID().withMessage('Valid chapter ID is required'),
+    body('chapter_id').optional().isUUID().withMessage('Chapter ID must be a valid UUID'),
+    body('course_id').optional().isUUID().withMessage('Course ID must be a valid UUID'),
     body('questions_data').isObject().withMessage('Questions data must be an object')
   ],
   validate,
   async (req, res) => {
     try {
-      const { title, description, chapter_id, questions_data } = req.body;
+      const { title, description, chapter_id, course_id, questions_data } = req.body;
+      
+      // Validate that either chapter_id or course_id is provided
+      if (!chapter_id && !course_id) {
+        return res.status(400).json({
+          success: false,
+          error: {
+            message: 'Either chapter_id or course_id must be provided'
+          }
+        });
+      }
       
       const quiz = await quizService.createQuiz(req.supabase, {
         title,
         description,
         chapterId: chapter_id,
+        courseId: course_id,
         questionsData: questions_data
       });
 

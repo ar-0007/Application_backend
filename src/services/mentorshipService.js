@@ -355,23 +355,32 @@ const mentorshipService = {
   updateMentorshipBooking: async (supabase, id, updates) => {
     try {
       const updateData = {};
-      if (updates.paymentStatus !== undefined) updateData.payment_status = updates.paymentStatus;
-      if (updates.paymentMethod !== undefined) updateData.payment_method = updates.paymentMethod;
-      if (updates.transactionId !== undefined) updateData.transaction_id = updates.transactionId;
-      if (updates.zoomLink !== undefined) updateData.zoom_link = updates.zoomLink;
-      if (updates.rejectionReason !== undefined) updateData.rejection_reason = updates.rejectionReason;
+      
+      if (updates.paymentStatus) updateData.payment_status = updates.paymentStatus;
+      if (updates.paymentMethod) updateData.payment_method = updates.paymentMethod;
+      if (updates.transactionId) updateData.transaction_id = updates.transactionId;
+      if (updates.zoomLink) updateData.zoom_link = updates.zoomLink;
+      // Skip rejection_reason for now since column doesn't exist in database
+      // if (updates.rejectionReason) updateData.rejection_reason = updates.rejectionReason;
+      
+      updateData.updated_at = new Date().toISOString();
 
       const { data, error } = await supabase
         .from('mentorship_bookings')
         .update(updateData)
         .eq('booking_id', id)
         .select()
-        .single();
+        .maybeSingle();
 
       if (error) {
         console.error('Error updating mentorship booking:', error);
         throw new Error(`Failed to update mentorship booking: ${error.message}`);
       }
+
+      if (!data) {
+        throw new Error('Mentorship booking not found');
+      }
+
       return data;
     } catch (error) {
       console.error('Error in updateMentorshipBooking service:', error);
@@ -396,8 +405,15 @@ const mentorshipService = {
         .eq('booking_id', id)
         .single();
 
-      if (fetchError || !booking) {
-        throw new Error('Booking not found.');
+      if (fetchError) {
+        if (fetchError.code === 'PGRST116') {
+          throw new Error('Mentorship booking not found');
+        }
+        throw new Error(`Failed to fetch booking: ${fetchError.message}`);
+      }
+      
+      if (!booking) {
+        throw new Error('Mentorship booking not found');
       }
 
       const slotId = booking.slot_id;

@@ -10,7 +10,7 @@ const podcastService = {
    */
   createPodcast: async (supabase, podcastInput) => {
     try {
-      console.log('🔧 Podcast service input:', podcastInput);
+      
       
       // Determine status and published_at based on scheduling
       let finalStatus = podcastInput.status || 'draft';

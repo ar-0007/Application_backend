@@ -24,7 +24,7 @@ class SubmissionService {
           graded_at,
           created_at,
           updated_at,
-          assignments (
+          assignment:assignments!assignment_id(
             assignment_id,
             title,
             description,
@@ -205,7 +205,7 @@ class SubmissionService {
           graded_at,
           created_at,
           updated_at,
-          users (
+          user:users!user_id(
             user_id,
             first_name,
             last_name,
@@ -243,13 +243,13 @@ class SubmissionService {
           graded_at,
           created_at,
           updated_at,
-          users (
+          user:users!user_id(
             user_id,
             first_name,
             last_name,
             email
           ),
-          assignments (
+          assignment:assignments!assignment_id(
             assignment_id,
             title,
             description,

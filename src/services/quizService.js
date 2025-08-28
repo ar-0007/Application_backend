@@ -12,16 +12,24 @@ const quizService = {
    */
   createQuiz: async (supabase, quizInput) => {
     try {
+      const insertData = {
+        title: quizInput.title,
+        description: quizInput.description,
+        questions_data: quizInput.questionsData, // JSONB column
+      };
+      
+      // Add either chapter_id or course_id based on input
+      if (quizInput.chapterId) {
+        insertData.chapter_id = quizInput.chapterId;
+      } else if (quizInput.courseId) {
+        insertData.course_id = quizInput.courseId;
+      } else {
+        throw new Error('Either chapterId or courseId must be provided');
+      }
+      
       const { data, error } = await supabase
         .from('quizzes')
-        .insert([
-          {
-            chapter_id: quizInput.chapterId,
-            title: quizInput.title,
-            description: quizInput.description,
-            questions_data: quizInput.questionsData, // JSONB column
-          },
-        ])
+        .insert([insertData])
         .select()
         .single();
 
@@ -204,6 +212,10 @@ const quizService = {
               course_id, 
               title 
             ) 
+          ),
+          courses ( 
+            course_id, 
+            title 
           )
         `)
         .order('created_at', { ascending: false });

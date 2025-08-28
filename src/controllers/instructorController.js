@@ -36,7 +36,7 @@ const instructorController = {
         .from('instructors')
         .select('*')
         .eq('instructor_id', instructorId)
-        .single();
+        .maybeSingle();
 
       if (error) throw error;
 
@@ -231,4 +231,4 @@ const instructorController = {
   }
 };
 
-module.exports = instructorController; 
+module.exports = instructorController;

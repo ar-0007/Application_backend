@@ -42,11 +42,7 @@ const podcastController = {
   // POST /api/podcasts/upload
   createPodcastWithUpload: async (req, res, next) => {
     try {
-      console.log('📝 Podcast creation request body:', req.body);
-      console.log('📝 Podcast creation files:', req.files);
-      console.log('📝 Request headers:', req.headers);
-      console.log('📝 Content-Type:', req.get('Content-Type'));
-      
+     
       const {
         title,
         description,

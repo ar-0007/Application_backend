@@ -2,18 +2,19 @@
 const express = require('express');
 const courseController = require('../controllers/courseController');
 const { authenticateToken, requireRole } = require('../middleware/restAuthMiddleware');
-const { imageUpload, videoUpload } = require('../utils/cloudinaryUploader');
+const { imageUpload, videoUpload, documentUpload } = require('../utils/cloudinaryUploader');
 const { body, param } = require('express-validator');
 const { validate } = require('../middleware/validation');
 const multer = require('multer');
 
 const router = express.Router();
 
-// Configure multer for multiple file uploads (thumbnail + intro video)
+// Configure multer for multiple file uploads (thumbnail + intro video + documents)
 const upload = multer();
 const multipleUpload = upload.fields([
   { name: 'thumbnail', maxCount: 1 },
-  { name: 'intro_video', maxCount: 1 }
+  { name: 'intro_video', maxCount: 1 },
+  { name: 'documents', maxCount: 10 } // Allow up to 10 documents per course
 ]);
 
 // GET /api/courses - Get all courses
@@ -27,6 +28,9 @@ router.post('/categories', authenticateToken, requireRole('ADMIN'), courseContro
 
 // DELETE /api/courses/categories/:id - Delete category (admin only)
 router.delete('/categories/:id', authenticateToken, requireRole('ADMIN'), courseController.deleteCategory);
+
+// GET /api/courses/stats - Get course statistics
+router.get('/stats', courseController.getCourseStats);
 
 // GET /api/courses/video-series - Get all video series
 router.get('/video-series', courseController.getVideoSeries);

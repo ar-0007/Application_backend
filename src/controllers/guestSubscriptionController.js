@@ -59,10 +59,10 @@ const createGuestSubscription = async (req, res) => {
     // Set subscription details based on type
     let price, durationMonths;
     if (subscriptionType === 'MONTHLY') {
-      price = 49.99;
+      price = 1000.00;
       durationMonths = 1;
     } else { // 3_MONTH
-      price = 1200;
+      price = 2000.00;
       durationMonths = 3;
     }
 

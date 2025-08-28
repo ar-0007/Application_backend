@@ -25,6 +25,7 @@ const courseService = {
         is_published: courseInput.isPublished || false,
         video_series: courseInput.videoSeries,
         video_part: courseInput.videoPart || 1,
+        course_documents: courseInput.courseDocuments || []
       };
       
       console.log('Insert data prepared:', insertData);
@@ -175,12 +176,17 @@ const courseService = {
           categories:category_id(name, slug, description),
           instructor:instructor_id(instructor_id, first_name, last_name, email, bio, specialties, experience_years, profile_image_url)
         `)
-        .single();
+        .maybeSingle();
 
       if (error) {
         console.error('Error updating course:', error);
         throw new Error(`Failed to update course: ${error.message}`);
       }
+      
+      if (!data) {
+        throw new Error('Course not found');
+      }
+      
       return data;
     } catch (error) {
       console.error('Error in updateCourse service:', error);
@@ -197,11 +203,23 @@ const courseService = {
    */
   deleteCourse: async (supabase, id) => {
     try {
+      // First, delete or update related payments to avoid constraint violation
+      const { error: paymentsError } = await supabase
+        .from('payments')
+        .delete()
+        .eq('course_id', id);
+  
+      if (paymentsError) {
+        console.error('Error deleting related payments:', paymentsError);
+        throw new Error(`Failed to delete related payments: ${paymentsError.message}`);
+      }
+  
+      // Now delete the course
       const { error } = await supabase
         .from('courses')
         .delete()
         .eq('course_id', id);
-
+  
       if (error) {
         console.error('Error deleting course:', error);
         throw new Error(`Failed to delete course: ${error.message}`);
@@ -304,8 +322,7 @@ const courseService = {
    */
   getVideoSeries: async (supabase) => {
     try {
-      console.log('Fetching video series from database...');
-      
+     
       const { data, error } = await supabase
         .from('courses')
         .select('video_series')
@@ -318,11 +335,10 @@ const courseService = {
         throw new Error(`Failed to fetch video series: ${error.message}`);
       }
 
-      console.log('Raw video series data:', data);
 
       // Extract unique video series names
       const uniqueSeries = [...new Set(data.map(course => course.video_series))];
-      console.log('Unique video series:', uniqueSeries);
+      
       
       return uniqueSeries;
     } catch (error) {

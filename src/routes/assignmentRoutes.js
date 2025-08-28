@@ -16,6 +16,7 @@ const upload = multer({
   fileFilter: (req, file, cb) => {
     const allowedMimes = [
       'application/pdf',
+      'text/plain',
       'image/jpeg',
       'image/jpg', 
       'image/png'
@@ -24,7 +25,7 @@ const upload = multer({
     if (allowedMimes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error('Invalid file type. Only PDF, JPG, and PNG files are allowed.'), false);
+      cb(new Error('Invalid file type. Only PDF, TXT, JPG, and PNG files are allowed.'), false);
     }
   }
 });

@@ -81,7 +81,7 @@ const swaggerOptions = {
         url: `http://localhost:${PORT}`,
         description: 'Development server'
       }
-    ],
+    ], 
     components: {
       securitySchemes: {
         bearerAuth: {

@@ -28,15 +28,7 @@ const authService = {
       const tempPassword = Math.random().toString(36).slice(-8); // Generate an 8-char random string
       const { hashedPassword, salt } = await passwordHasher.hashPassword(tempPassword);
 
-      // 2. Create user in Supabase Auth (this handles the actual auth.users table)
-      // Note: Supabase Auth's signup method will also create a user in auth.users table
-      // and handle password hashing internally. We are creating a user in our 'public.users' table
-      // as a custom user profile. We need to keep these two in sync, or primarily rely on Supabase Auth.
-      // For this flow (admin-triggered, custom user table), we'll create in our 'public.users' table
-      // and then potentially use Supabase's admin API if we want to also create them in auth.users.
-      // For simplicity, let's assume our 'public.users' table is the primary source for profiles.
-
-      // Insert into our custom 'public.users' table
+      // 2. Insert into our custom 'public.users' table
       const { data: newUser, error: userError } = await supabase
         .from('users')
         .insert([
@@ -58,23 +50,30 @@ const authService = {
         throw new Error(`Failed to create user account: ${userError.message}`);
       }
 
-      // 3. Send credentials via email
-      const emailSubject = 'Welcome to Detailers University! Your Login Credentials';
-      const emailText = `
-        Dear ${firstName},
+      // 3. Send credentials via email (with error handling)
+      try {
+        const emailSubject = 'Welcome to Detailers University! Your Login Credentials';
+        const emailText = `
+          Dear ${firstName},
 
-        Welcome to Detailers University! Your account has been created.
-        You can log in to the mobile app using the following credentials:
+          Welcome to Detailers University! Your account has been created.
+          You can log in to the mobile app using the following credentials:
 
-        Email: ${email}
-        Temporary Password: ${tempPassword}
+          Email: ${email}
+          Temporary Password: ${tempPassword}
 
-        Please log in and change your password immediately for security reasons.
+          Please log in and change your password immediately for security reasons.
 
-        Best regards,
-        The Detailers University Team
-      `;
-      await emailSender.sendEmail(email, emailSubject, emailText);
+          Best regards,
+          The Detailers University Team
+        `;
+        await emailSender.sendEmail(email, emailSubject, emailText);
+        console.log(`Credentials email sent successfully to ${email}`);
+      } catch (emailError) {
+        console.error('Failed to send credentials email:', emailError);
+        // Don't throw the error - user creation was successful, just email failed
+        // The admin can manually send credentials or the user can use password reset
+      }
 
       // Return a sanitized user object
       return {

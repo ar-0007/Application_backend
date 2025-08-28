@@ -377,7 +377,7 @@ const getPaymentHistory = async (req, res) => {
       .select(`
         *,
         courses:course_id(title, description),
-        mentorship_slots:mentorship_slot_id(date, time_slot, mentors:mentor_id(first_name, last_name))
+        mentorship_slots:mentorship_slot_id(slot_id, start_time, end_time, mentor:users!mentorship_slots_mentor_user_id_fkey(user_id, first_name, last_name))
       `, { count: 'exact' })
       .eq('user_id', userId)
       .order('created_at', { ascending: false })

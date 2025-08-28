@@ -26,8 +26,8 @@ const assignmentService = {
         ])
         .select(`
           *,
-          courses:course_id(title),
-          chapters:chapter_id(title)
+          course:courses!course_id(title),
+          chapter:chapters!chapter_id(title)
         `)
         .single();
   
@@ -56,8 +56,8 @@ const assignmentService = {
         .from('assignments')
         .select(`
           *,
-          courses:course_id(title, description),
-          chapters:chapter_id(title, description)
+          course:courses!course_id(title, description),
+          chapter:chapters!chapter_id(title, description)
         `);
 
       if (filters.courseId) {
@@ -94,8 +94,8 @@ const assignmentService = {
         .from('assignments')
         .select(`
           *,
-          courses:course_id(title, description),
-          chapters:chapter_id(title, description)
+          course:courses!course_id(title, description),
+          chapter:chapters!chapter_id(title, description)
         `)
         .eq('assignment_id', id)
         .single();
@@ -137,8 +137,8 @@ const assignmentService = {
         .eq('assignment_id', id)
         .select(`
           *,
-          courses:course_id(title, description),
-          chapters:chapter_id(title, description)
+          course:courses!course_id(title, description),
+          chapter:chapters!chapter_id(title, description)
         `)
         .single();
 
@@ -191,7 +191,7 @@ const assignmentService = {
         .from('assignments')
         .select(`
           *,
-          courses:course_id(title, description)
+          course:courses!course_id(title, description)
         `)
         .eq('course_id', courseId)
         .order('created_at', { ascending: false });
@@ -220,8 +220,8 @@ const assignmentService = {
         .from('assignments')
         .select(`
           *,
-          chapters:chapter_id(title, description),
-          courses:chapters(course_id(title))
+          chapter:chapters!chapter_id(title, description),
+          course:courses!chapters_course_id_fkey(title)
         `)
         .eq('chapter_id', chapterId)
         .order('created_at', { ascending: false });

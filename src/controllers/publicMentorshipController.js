@@ -519,9 +519,186 @@ const getUpcomingMentorshipSessions = async (req, res) => {
   }
 };
 
+/**
+ * Get all available mentorship slots (public route)
+ */
+const getAllAvailableSlots = async (req, res) => {
+  try {
+    const supabase = getSupabaseClient();
+    
+    // Get all available slots from all instructors
+    const slots = await mentorshipService.getAllMentorshipSlots(supabase, false);
+    
+    res.status(200).json({
+      success: true,
+      data: slots,
+      message: 'All available slots retrieved successfully'
+    });
+  } catch (error) {
+    console.error('Error fetching all available slots:', error);
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Failed to fetch available slots'
+      }
+    });
+  }
+};
+
+/**
+ * Create a mentorship request (general inquiry)
+ */
+const createMentorshipRequest = async (req, res) => {
+  try {
+    const { customerName, customerEmail, customerPhone, message, preferredTopics } = req.body;
+    const supabase = getSupabaseClient();
+
+    // Create a guest user record for the request
+    const guestUserData = {
+      first_name: customerName.split(' ')[0] || customerName,
+      last_name: customerName.split(' ').slice(1).join(' ') || '',
+      email: customerEmail,
+      phone: customerPhone || null,
+      role: 'GUEST',
+      is_active: true
+    };
+
+    let userData;
+    try {
+      // Check if user already exists
+      const { data: existingUser } = await supabase
+        .from('users')
+        .select('*')
+        .eq('email', customerEmail)
+        .single();
+
+      if (existingUser) {
+        userData = existingUser;
+      } else {
+        // Create new guest user
+        const { data: newUser, error: userError } = await supabase
+          .from('users')
+          .insert([guestUserData])
+          .select()
+          .single();
+
+        if (userError) {
+          throw userError;
+        }
+        userData = newUser;
+      }
+    } catch (userError) {
+      console.error('Error handling user data:', userError);
+      return res.status(500).json({
+        success: false,
+        error: {
+          code: 'USER_CREATION_ERROR',
+          message: 'Failed to process user information'
+        }
+      });
+    }
+
+    // Create a general mentorship request record
+    const requestData = {
+      user_id: userData.user_id,
+      message: message,
+      preferred_topics: preferredTopics || [],
+      status: 'pending',
+      created_at: new Date().toISOString()
+    };
+
+    // Get a default instructor for general requests
+    const { data: defaultInstructor, error: instructorError } = await supabase
+      .from('instructors')
+      .select('instructor_id')
+      .limit(1)
+      .single();
+
+    if (instructorError || !defaultInstructor) {
+      console.error('Error fetching default instructor:', instructorError);
+      return res.status(500).json({
+        success: false,
+        error: {
+          code: 'SYSTEM_ERROR',
+          message: 'System configuration error'
+        }
+      });
+    }
+
+    // For now, we'll store this as a guest booking with special status
+    const { data: request, error: requestError } = await supabase
+      .from('guest_bookings')
+      .insert([{
+        instructor_id: defaultInstructor.instructor_id, // Use default instructor
+        customer_name: customerName,
+        customer_email: customerEmail,
+        customer_phone: customerPhone || '',
+        preferred_date: new Date().toISOString().split('T')[0], // Today's date as placeholder
+        preferred_time: '09:00:00', // Default time as placeholder
+        message: message,
+        preferred_topics: preferredTopics || [],
+        session_price: 0, // To be determined
+        payment_status: 'PENDING',
+        booking_status: 'PENDING' // General mentorship request
+      }])
+      .select()
+      .single();
+
+    if (requestError) {
+      console.error('Error creating mentorship request:', requestError);
+      return res.status(500).json({
+        success: false,
+        error: {
+          code: 'REQUEST_CREATION_ERROR',
+          message: 'Failed to create mentorship request'
+        }
+      });
+    }
+
+    // Send confirmation email to customer
+    try {
+      await emailService.sendMentorshipRequestConfirmation({
+        customerName,
+        customerEmail,
+        message,
+        preferredTopics: preferredTopics || []
+      });
+    } catch (emailError) {
+      console.error('Error sending confirmation email:', emailError);
+      // Don't fail the request if email fails
+    }
+
+    res.status(201).json({
+      success: true,
+      data: {
+        request_id: request.guest_booking_id,
+        customer_name: request.customer_name,
+        customer_email: request.customer_email,
+        message: request.message,
+        preferred_topics: request.preferred_topics,
+        status: 'pending',
+        created_at: request.created_at
+      },
+      message: 'Mentorship request submitted successfully. We will contact you soon to discuss your requirements.'
+    });
+  } catch (error) {
+    console.error('Error creating mentorship request:', error);
+    res.status(500).json({
+      success: false,
+      error: {
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Failed to create mentorship request'
+      }
+    });
+  }
+};
+
 module.exports = {
   getAvailableSlots,
+  getAllAvailableSlots,
   createBooking,
+  createMentorshipRequest,
   getBookingById,
   updatePaymentStatus,
   getUpcomingMentorshipSessions
